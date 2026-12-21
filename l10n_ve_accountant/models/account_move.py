@@ -1110,7 +1110,11 @@ class AccountMove(models.Model):
                         line.account_id = move.journal_id.default_account_id
 
     def action_post(self):
-        if not self.env.context.get("move_action_post_alert"):
+        # Automated subscription renewals run without a UI session to confirm
+        # the interactive alert wizard.
+        if not self.env.context.get("move_action_post_alert") and not self.env.context.get(
+            "recurring_automatic"
+        ):
             for move in self:
                 if move.move_type in ("out_invoice", "out_refund"):
                     return {

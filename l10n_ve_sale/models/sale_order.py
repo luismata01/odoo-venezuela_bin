@@ -417,30 +417,54 @@ class SaleOrder(models.Model):
             )
 
     def _get_invoiceable_lines(self, final=False):
-        if self._context.get("ignore_limit", False):
+        if (
+            self.env.context.get("ignore_limit", False)
+            or self.env.context.get("recurring_automatic", False)
+            or ("is_subscription" in self._fields and any(self.mapped("is_subscription")))
+        ):
             return super()._get_invoiceable_lines(final)
 
         res = super()._get_invoiceable_lines(final)
         limit = self.company_id.max_product_invoice
 
-        if len(res) <= limit:
+        if not limit or len(res) <= limit:
             return res
         return res[:limit]
 
     def _create_invoices(self, grouped=False, final=False, date=None):
-        """
-        This function creates the invoice associated to the order,
-        but with this inheritance it creates multiple invoices if
-        it exceeds the configuration limit.
+        # Subscriptions must delegate once to super(): sale_subscription forbids
+        # creating a second draft invoice while one is already in draft, and
+        # recurring lines remain invoiceable until the invoice is posted.
+        has_subscription_field = "is_subscription" in self._fields
+        if self.env.context.get("recurring_automatic", False) or (
+            has_subscription_field and all(self.mapped("is_subscription"))
+        ):
+            return super()._create_invoices(grouped=grouped, final=final, date=date)
 
-        It also sends the custom rate of the order to the invoice
-        """
         invoices = self.env["account.move"]
-        for order in self:
+        subscription_orders = (
+            self.filtered("is_subscription")
+            if has_subscription_field
+            else self.env["sale.order"]
+        )
+        if subscription_orders:
+            invoices |= super(SaleOrder, subscription_orders)._create_invoices(
+                grouped=grouped, final=final, date=date
+            )
+
+        # Split regular orders into multiple invoices when invoiceable lines
+        # exceed the company's max_product_invoice limit.
+        for order in self - subscription_orders:
             invoiceable_lines = order._get_invoiceable_lines(final)
-            while len(invoiceable_lines) != 0:
-                invoices |= super()._create_invoices(grouped, final, date)
-                invoiceable_lines = order._get_invoiceable_lines(final)
+            while invoiceable_lines:
+                new_invoices = super(SaleOrder, order)._create_invoices(
+                    grouped=grouped, final=final, date=date
+                )
+                invoices |= new_invoices
+                next_invoiceable_lines = order._get_invoiceable_lines(final)
+                if not new_invoices or next_invoiceable_lines == invoiceable_lines:
+                    break
+                invoiceable_lines = next_invoiceable_lines
 
         return invoices
 
