@@ -1,5 +1,6 @@
 # Part of Odoo. See LICENSE file for full copyright and licensing details.
-from odoo import models, fields, api, _
+from odoo import _, models
+
 from odoo.addons.account.models.chart_template import template
 
 
@@ -12,7 +13,7 @@ class AccountChartTemplate(models.AbstractModel):
             "code_digits": "7",
             "property_account_receivable_id": "account_activa_account_1122001",
             "property_account_payable_id": "account_activa_account_2122001",
-            "property_account_expense_categ_id": "account_activa_account_7151001",
+            "property_account_expense_categ_id": "account_activa_account_6111001",
             "property_account_income_categ_id": "account_activa_account_5111001",
             "name": _("Venezuela - Binaural"),
         }
@@ -25,9 +26,12 @@ class AccountChartTemplate(models.AbstractModel):
                 "bank_account_code_prefix": "1113",
                 "cash_account_code_prefix": "1111",
                 "transfer_account_code_prefix": "1129003",
+                "transfer_account_id": "account_activa_account_1129003",
                 "account_default_pos_receivable_account_id": "account_activa_account_1122003",
                 "income_currency_exchange_account_id": "account_activa_account_9212003",
                 "expense_currency_exchange_account_id": "account_activa_account_9113006",
+                "income_account_id": "account_activa_account_5111001",
+                "expense_account_id": "account_activa_account_6111001",
                 "account_sale_tax_id": "tax1sale",
                 "account_purchase_tax_id": "tax1purchase",
             },
