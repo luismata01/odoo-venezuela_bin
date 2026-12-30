@@ -57,35 +57,43 @@ class ResPartner(models.Model):
         tracking=True,
     )
 
+    @api.model
+    def _synced_commercial_fields(self):
+        # Keep prefix_vat synchronized with vat across the same commercial entity.
+        return super()._synced_commercial_fields() + ["prefix_vat"]
+
     def check_duplicate_vat(self, prefix_vat, vat, company_id=None):
-        error_message = ""
+        if not (prefix_vat and vat):
+            return
+
         domain = [
             ("prefix_vat", "=", prefix_vat),
             ("vat", "=", vat),
-            ("id", "!=", self.id if self else False),
         ]
+        if self:
+            self.ensure_one()
+            domain.append(("id", "!=", self.id))
+            if self.commercial_partner_id:
+                domain.append(("commercial_partner_id", "!=", self.commercial_partner_id.id))
 
-        if prefix_vat and vat:
-            if self.env.company.validate_user_creation_by_company:
-                domain.extend(
-                    [
-                        ("company_id", "=", company_id or self.env.company.id),
-                    ]
-                )
-                error_message = _(
-                    "There is already a partner with the same VAT number for this company."
-                )
-            elif self.env.company.validate_user_creation_general:
-                error_message = _(
-                    "A partner with the same VAT number already exists for this company."
-                )
-            else:
-                 error_message = _(
-                    "There is already a partner with the same VAT number for this company."
-                )
-            existing_partner = self.env["res.partner"].search(domain)
-            if existing_partner:
-                raise ValidationError(error_message)
+        if self.env.company.validate_user_creation_by_company:
+            domain.append(
+                ("company_id", "=", company_id or self.env.company.id)
+            )
+            error_message = _(
+                "There is already a partner with the same VAT number for this company."
+            )
+        elif self.env.company.validate_user_creation_general:
+            error_message = _(
+                "A partner with the same VAT number already exists for this company."
+            )
+        else:
+            error_message = _(
+                "There is already a partner with the same VAT number for this company."
+            )
+        existing_partner = self.env["res.partner"].search(domain, limit=1)
+        if existing_partner:
+            raise ValidationError(error_message)
 
     def check_duplicate_email(self, email, company_id=None):
         if email:
@@ -143,18 +151,28 @@ class ResPartner(models.Model):
                     )
                     if flag and name:
                         vals["name"] = name
-            if "vat" in vals or "prefix_vat" in vals:
-                self.check_duplicate_vat(
-                    vals.get("prefix_vat"), vals.get("vat"))
             if "email" in vals:
                 self.check_duplicate_email(vals.get("email"))
-        return super().create(vals_list)
+        partners = super().create(vals_list)
+        # Validate after super().create so defaults, parent_id and
+        # commercial_partner_id are already computed for every new partner.
+        for partner in partners:
+            partner.check_duplicate_vat(
+                partner.prefix_vat,
+                partner.vat,
+                company_id=partner.company_id.id or None,
+            )
+        return partners
 
     def write(self, vals):
         res = super().write(vals)
-        if "prefix_vat" in vals or "vat" in vals:
+        if "prefix_vat" in vals or "vat" in vals or "parent_id" in vals or "is_company" in vals:
             for record in self:
-                record.check_duplicate_vat(record.prefix_vat, record.vat)
+                record.check_duplicate_vat(
+                    record.prefix_vat,
+                    record.vat,
+                    company_id=record.company_id.id or None,
+                )
         if "email" in vals:
             for record in self:
                 record.check_duplicate_email(record.email)

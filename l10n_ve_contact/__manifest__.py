@@ -7,7 +7,7 @@
     "author": "binaural-dev",
     "website": "https://binauraldev.com/",
     "category": "Contacts/Contacts",
-    "version": "19.0.1.0.0",
+    "version": "19.0.1.0.1",
     "depends": ["base", "contacts", "account", "l10n_ve_rate", "l10n_ve_location", "l10n_ve_tools"],
     "data": [
         "security/ir.model.access.csv",
